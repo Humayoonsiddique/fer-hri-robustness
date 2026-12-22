@@ -1,132 +1,67 @@
-# Real-Time Facial Expression Recognition for Human-Robot Interaction
+Real-Time Facial Expression Recognition for Human-Robot Interaction
 
-A lightweight, real-time facial expression recognition model built for
-robot deployment, audited for **robustness under realistic robot-camera
-conditions** — dim/bright lighting, sensor noise, motion blur, partial
-occlusion — rather than only reporting accuracy on clean lab photos.
-Aligned with Bologna's AI programme, which explicitly names robotics,
-human-machine interaction, and ethical/social issues as core pillars.
+A small, real-time facial expression recognition model for robots. Besides reporting accuracy on clean photos, it is tested for robustness under realistic robot camera conditions: dim and bright lighting, sensor noise, motion blur and partial occlusion.
 
-## A note on scope (read this first)
+Scope
 
-The original plan for this project was a **demographic fairness audit**
-(does the model perform equally well across race/gender/age groups) —
-the natural pairing with Bologna's "ethical and social issues" focus.
-I couldn't build that honestly: a real demographic audit needs a dataset
-with ethically-collected, consented demographic labels (e.g. FairFace,
-UTKFace), and those are distributed via Google Drive/Dropbox rather than
-a source reachable from the sandbox this repo was built in. Rather than
-fabricate demographic labels or infer them from names/appearance (which
-would itself be an ethically dubious shortcut), I pivoted to a
-**robustness audit**: does the model hold up under the lighting/blur/
-noise conditions a robot's camera actually encounters? This is a
-different question, but a real and important one for the same "is this
-AI safe to deploy" concern — and I could build it honestly with data
-actually available.
+My first plan was a demographic fairness audit, to check whether the model works equally well across race, gender and age groups. A proper audit needs a dataset with consented demographic labels, such as FairFace or UTKFace. I did not want to guess demographic labels from names or appearance, because that would be unreliable and ethically questionable. So for this version I focused on a robustness audit instead: does the model still work under the lighting, blur and noise a real robot camera sees? It is a different question, but it matters for the same reason, which is whether the model is safe to deploy.
 
-**If you want the demographic fairness version**: download FairFace or
-UTKFace yourself (both are free, well-documented academic datasets) and
-I can build that audit against it as a follow-up.
+A fairness audit on FairFace or UTKFace is planned as future work.
 
-## Dataset
+Dataset
 
-Real subset of [muxspace/facial_expressions](https://github.com/muxspace/facial_expressions) —
-**900 real face images**, 6 emotion classes (anger, disgust, happiness,
-neutral, sadness, surprise), 150 images/class, resized to 96x96 grayscale
-to keep the repo small (3.6MB).
+A subset of muxspace/facial_expressions: 900 real face images, 6 emotion classes (anger, disgust, happiness, neutral, sadness, surprise), 150 images per class, resized to 96x96 grayscale to keep the repo small (3.6 MB).
 
-## Methods
-
-- **Model** (`src/model.py`): a small CNN (~24K parameters) — deliberately
-  tiny, since real-time HRI needs low-latency inference, not maximum
-  accuracy at any cost.
-- **Latency benchmark**: measures real single-frame inference time (not
-  batch throughput, which doesn't reflect how a robot actually processes
-  a live camera feed one frame at a time).
-- **Robustness audit** (`src/robustness.py`): evaluates accuracy under 5
-  simulated deployment conditions — dim lighting, bright lighting, sensor
-  noise, motion blur, partial occlusion — each a real, checkable image
-  transform, not a hypothetical claim.
-
-## Setup
-
-```bash
+Methods
+Model (src/model.py): a small CNN with about 24K parameters. It is kept small on purpose, because real-time interaction needs fast inference more than the highest possible accuracy.
+Latency benchmark: measures single-frame inference time, because a robot processes a live camera feed one frame at a time, not in batches.
+Robustness audit (src/robustness.py): measures accuracy under 5 simulated conditions: dim lighting, bright lighting, sensor noise, motion blur and partial occlusion. Each one is a real image transform that can be checked.
+Setup
+bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-## Usage
-
-```bash
+Usage
+bash
 python -m src.train --epochs 25
 python -m src.cli
-```
+Results
 
-### Real results (this repo, this run)
+Classification: 25 epochs, 720 training and 180 validation images, 6 classes (chance is 16.7%).
 
-**Classification** — 25 epochs, real 720-image train / 180-image val
-split, 6 classes (chance = 16.7%):
+Epoch	Val accuracy
+1	16.7%
+10	35.6%
+19	42.2% (best)
+25	38.3%
 
-| Epoch | Val accuracy |
-|---|---|
-| 1 | 16.7% |
-| 10 | 35.6% |
-| 19 | **42.2%** (best) |
-| 25 | 38.3% |
+This is a modest result for a hard 6-class problem with a very small model and only 720 training images. More data and a larger model would improve it. The main goal of this repo is the testing method below, not the highest score.
 
-Modest but real signal on a genuinely hard 6-class problem with a tiny
-24K-parameter model and only 720 training images — honestly reported, not
-inflated. Scaling data/model size would improve this; the point of this
-repo is the *methodology* below, not chasing a leaderboard number.
+Real-time latency:
 
-**Real-time latency**:
-```
 3.37ms/frame (296.4 FPS) -> suitable for real-time HRI (15+ FPS threshold)
-```
 
-**Robustness audit** — accuracy under each simulated condition, real
-output from this repo's trained checkpoint:
+Robustness audit: accuracy under each condition, from the trained checkpoint in this repo.
 
-| Condition | Accuracy | Drop from clean |
-|---|---|---|
-| Clean (baseline) | 42.2% | -- |
-| Bright lighting | 33.9% | -8.3 pts |
-| Dim lighting | 28.9% | -13.3 pts |
-| Motion blur | 21.7% | -20.6 pts |
-| Sensor noise | 16.7% | **-25.6 pts (largest)** |
-| Partial occlusion | 38.3% | -3.9 pts |
+Condition	Accuracy	Drop from clean
+Clean (baseline)	42.2%	
+Bright lighting	33.9%	8.3 pts
+Dim lighting	28.9%	13.3 pts
+Motion blur	21.7%	20.6 pts
+Sensor noise	16.7%	25.6 pts (largest)
+Partial occlusion	38.3%	3.9 pts
 
-**The finding that matters**: this model is far more fragile to sensor
-noise and motion blur than to partial occlusion — useful, actionable
-information for deployment (e.g., prioritize a better camera/lower ISO
-over worrying about the person's hand partially covering their face).
-A raw accuracy number alone would never have surfaced this.
+Main finding: the model is much more sensitive to sensor noise and motion blur than to partial occlusion. This is useful for deployment. For example, a better camera with lower noise would help more than worrying about a hand partly covering the face. A single accuracy number would not show this.
 
-## Testing
-
-```bash
+Testing
+bash
 python -m pytest tests/test_pipeline.py -v
-```
 
-8 tests, all passing: verifies model output shape and size (small enough
-for real-time use), verifies inference is actually fast (not just
-architecturally small), and — importantly — verifies each perturbation
-function does what it claims (blur actually reduces local variance,
-occlusion actually zeros out a region, noise actually adds variance) via
-checkable mathematical properties, not just "the function didn't crash."
+8 tests, all passing. They check the model output shape and size, check that inference is actually fast, and check that each image transform does what it should: blur reduces local variance, occlusion sets a region to zero, and noise adds variance.
 
-## Extending
+Future work
+A demographic fairness audit using FairFace or UTKFace.
+Adversarial robustness tests (FGSM and PGD) next to the natural condition tests.
+Training on the full 13,690-image dataset with a larger model for a stronger baseline.
+License
 
-- Build the demographic fairness audit against FairFace/UTKFace (see
-  scope note above) once you have local access to download them.
-- Add adversarial robustness (FGSM/PGD perturbations) alongside the
-  natural-condition robustness audit here, for a more complete safety
-  picture.
-- Scale to the full 13,690-image source dataset and a larger model for a
-  stronger baseline accuracy to audit robustness against.
-
-## License
-
-MIT for this code — see `LICENSE`. Dataset from
-[muxspace/facial_expressions](https://github.com/muxspace/facial_expressions),
-which has its own license terms.
+MIT for this code, see LICENSE. The dataset comes from muxspace/facial_expressions, which has its own license terms.
